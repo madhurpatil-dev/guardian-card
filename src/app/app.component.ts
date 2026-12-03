@@ -169,7 +169,7 @@ export class AppComponent implements OnInit {
     if (!this.qrDataUrl) return;
     const link = document.createElement('a');
     link.href = this.qrDataUrl;
-    link.download = 'safereach-emergency-card-qr.png';
+    link.download = 'guardian-card-emergency-card-qr.png';
     link.click();
   }
 

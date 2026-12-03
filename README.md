@@ -1,6 +1,6 @@
-# SafeReach
+# Guardian Card
 
-SafeReach is a standalone Angular emergency contact card app. It lets you prepare a print-ready card, generate a QR code containing selected details, and optionally save an encrypted copy in this browser.
+Guardian Card is a standalone Angular emergency contact card app. It lets you prepare a print-ready card, generate a QR code containing selected details, and optionally save an encrypted copy in this browser.
 
 ## Stack
 
@@ -17,7 +17,7 @@ npm install
 npm start
 ```
 
-Open the local URL printed by Angular CLI. Use `npm run build` to create a static production build in `dist/safe-reach/`.
+Open the local URL printed by Angular CLI. Use `npm run build` to create a static production build in `dist/guardian-card/`.
 
 ## Privacy
 

@@ -19,7 +19,8 @@ interface EncryptedCard {
   ciphertext: string;
 }
 
-const STORAGE_KEY = 'safereach-emergency-card-v1';
+const STORAGE_KEY = 'guardian-card-emergency-card-v1';
+const LEGACY_STORAGE_KEY = 'safereach-emergency-card-v1';
 
 @Injectable({ providedIn: 'root' })
 export class EmergencyCardStorageService {
@@ -36,11 +37,15 @@ export class EmergencyCardStorageService {
       iv: this.toBase64(iv),
       ciphertext: this.toBase64(new Uint8Array(ciphertext)),
     };
-    this.storage().setItem(STORAGE_KEY, JSON.stringify(payload));
+    const storage = this.storage();
+    storage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    storage.removeItem(LEGACY_STORAGE_KEY);
   }
 
   async load(passphrase: string): Promise<EmergencyCardData | null> {
-    const serialized = this.storage().getItem(STORAGE_KEY);
+    const storage = this.storage();
+    const savedKey = storage.getItem(STORAGE_KEY) ? STORAGE_KEY : LEGACY_STORAGE_KEY;
+    const serialized = storage.getItem(savedKey);
     if (!serialized) return null;
 
     try {
@@ -55,18 +60,26 @@ export class EmergencyCardStorageService {
         key,
         this.asBuffer(this.fromBase64(payload.ciphertext)),
       );
-      return this.sanitize(JSON.parse(new TextDecoder().decode(decrypted)));
+      const card = this.sanitize(JSON.parse(new TextDecoder().decode(decrypted)));
+      if (savedKey === LEGACY_STORAGE_KEY) {
+        storage.setItem(STORAGE_KEY, serialized);
+        storage.removeItem(LEGACY_STORAGE_KEY);
+      }
+      return card;
     } catch {
       throw new Error('Could not unlock the saved card. Check the passphrase and try again.');
     }
   }
 
   hasSavedCard(): boolean {
-    return Boolean(this.storage().getItem(STORAGE_KEY));
+    const storage = this.storage();
+    return Boolean(storage.getItem(STORAGE_KEY) || storage.getItem(LEGACY_STORAGE_KEY));
   }
 
   remove(): void {
-    this.storage().removeItem(STORAGE_KEY);
+    const storage = this.storage();
+    storage.removeItem(STORAGE_KEY);
+    storage.removeItem(LEGACY_STORAGE_KEY);
   }
 
   private async deriveKey(passphrase: string, salt: ArrayBuffer, cryptoApi: Crypto): Promise<CryptoKey> {
