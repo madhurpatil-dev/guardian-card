@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f2f6ff" />
+    <meta name="description" content="Create and print a private emergency contact card with SafeReach." />
+    <title>SafeReach — Emergency contact card</title>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="site-header">
+        <a class="brand" href="#" aria-label="SafeReach home"><span class="brand-mark">S</span>SafeReach</a>
+        <span class="header-label">Emergency contact card</span>
+      </header>
+
+      <main>
+        <section class="intro">
+          <p class="eyebrow">YOUR DETAILS, YOUR CHOICE</p>
+          <h1>A little information can help in an emergency.</h1>
+          <p>Create a card you can print, save as a PDF, or share as a QR code.</p>
+        </section>
+
+        <div class="privacy-note" role="note">
+          <span class="privacy-icon" aria-hidden="true">🔒</span>
+          <p><strong>Private by design.</strong> Your card stays in this browser. QR codes can be read by anyone who scans them, so only include details you’re comfortable sharing.</p>
+        </div>
+
+        <div id="message" class="message" role="status" aria-live="polite" hidden></div>
+
+        <div class="workspace">
+          <form id="card-form" class="form-panel">
+            <section class="form-section">
+              <div class="section-heading"><span class="step">01</span><div><h2>Card holder</h2><p>Who is this card for?</p></div></div>
+              <label class="field-label" for="fullName">Full name <span aria-hidden="true">*</span></label>
+              <input id="fullName" name="fullName" maxlength="100" autocomplete="name" required />
+              <div class="photo-row">
+                <div><label class="field-label" for="photo">Photo <span class="optional">(optional)</span></label><p class="field-hint">JPG, PNG, or WebP up to 8 MB</p></div>
+                <div class="photo-actions"><input id="photo" class="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" /><label class="secondary-button" for="photo">Choose photo</label><button id="remove-photo" class="text-button" type="button" hidden>Remove</button></div>
+              </div>
+              <div class="photo-preview-wrap" id="photo-preview-wrap" hidden><img id="photo-preview" alt="Selected card holder photo" /></div>
+              <label class="field-label" for="bloodGroup">Blood group <span class="optional">(optional)</span></label>
+              <select id="bloodGroup" name="bloodGroup">
+                <option value="">Not included</option><option>A+</option><option>A-</option><option>B+</option><option>B-</option>
+                <option>AB+</option><option>AB-</option><option>O+</option><option>O-</option>
+              </select>
+            </section>
+
+            <section class="form-section">
+              <div class="section-heading"><span class="step">02</span><div><h2>Medical details</h2><p>Include only what responders should know.</p></div></div>
+              <label class="field-label" for="allergies">Allergies <span class="optional">(optional)</span></label>
+              <textarea id="allergies" name="allergies" rows="2" maxlength="280" placeholder="For example: Penicillin"></textarea>
+              <label class="field-label" for="medications">Medications <span class="optional">(optional)</span></label>
+              <textarea id="medications" name="medications" rows="2" maxlength="280" placeholder="For example: Insulin"></textarea>
+              <label class="field-label" for="medicalNotes">Other medical notes <span class="optional">(optional)</span></label>
+              <textarea id="medicalNotes" name="medicalNotes" rows="2" maxlength="280" placeholder="Anything else that could help"></textarea>
+            </section>
+
+            <section class="form-section">
+              <div class="section-heading"><span class="step">03</span><div><h2>Emergency contact</h2><p>Someone responders can get in touch with.</p></div></div>
+              <label class="field-label" for="emergencyName">Contact name <span class="optional">(optional)</span></label>
+              <input id="emergencyName" name="emergencyName" maxlength="100" autocomplete="name" />
+              <label class="field-label" for="emergencyPhone">Phone number <span class="optional">(optional)</span></label>
+              <input id="emergencyPhone" name="emergencyPhone" maxlength="40" type="tel" autocomplete="tel" />
+              <label class="field-label" for="emergencyEmail">Email <span class="optional">(optional)</span></label>
+              <input id="emergencyEmail" name="emergencyEmail" maxlength="120" type="email" autocomplete="email" />
+            </section>
+
+            <div class="actions">
+              <button class="primary-button" type="submit">Generate QR code <span aria-hidden="true">↗</span></button>
+              <button id="print-card" class="secondary-button" type="button">Print / Save as PDF</button>
+              <button id="download-qr" class="secondary-button" type="button" hidden>Download QR PNG</button>
+              <button id="clear-form" class="text-button" type="button">Clear form</button>
+            </div>
+
+            <section class="vault-section">
+              <div class="section-heading"><span class="step">04</span><div><h2>Save on this device</h2><p>Optional encrypted storage for this browser only.</p></div></div>
+              <p class="vault-copy">Your card is encrypted with a passphrase before it is saved. Use at least 12 characters and keep the passphrase somewhere safe.</p>
+              <label class="field-label" for="passphrase">Passphrase</label>
+              <input id="passphrase" type="password" autocomplete="new-password" />
+              <div class="vault-actions">
+                <button id="save-card" class="secondary-button" type="button">Save securely</button>
+                <button id="open-card" class="secondary-button" type="button" hidden>Open saved card</button>
+                <button id="delete-card" class="text-button danger" type="button" hidden>Remove saved card</button>
+              </div>
+            </section>
+          </form>
+
+          <aside class="preview-column" aria-label="Emergency card preview">
+            <div class="preview-heading"><div><p class="eyebrow">LIVE PREVIEW</p><h2>Your card</h2></div><span class="preview-status"><span></span>On this device</span></div>
+            <article id="card-preview" class="emergency-card empty">
+              <div class="card-banner"><span aria-hidden="true">✚</span> EMERGENCY INFORMATION</div>
+              <div class="empty-state"><div class="empty-icon" aria-hidden="true">▤</div><h3>Your card will appear here</h3><p>Add the card holder’s name to see a preview.</p></div>
+              <div id="card-content" hidden>
+                <div class="card-person">
+                  <div><p id="preview-blood" class="blood-group" hidden></p><h3 id="preview-name"></h3></div>
+                  <img id="preview-photo" class="card-photo" alt="" hidden />
+                </div>
+                <div id="preview-medical" class="card-details" hidden></div>
+                <div id="preview-contact" class="contact-details" hidden></div>
+                <div id="qr-preview" class="qr-preview" hidden><img id="qr-image" alt="QR code with selected emergency information" /><p>Scan for selected emergency details</p></div>
+              </div>
+            </article>
+            <p class="preview-footnote">The QR code includes your name, blood group, allergies, medications, and emergency contact name and phone only. It does not include your email, notes, or photo.</p>
+          </aside>
+        </div>
+      </main>
+      <footer>SafeReach <span>•</span> Your information stays on your device.</footer>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
