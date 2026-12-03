@@ -1,6 +1,12 @@
 # SafeReach
 
-SafeReach is a standalone emergency contact card app. It lets you prepare a print-ready card, generate a QR code containing selected details, and optionally save an encrypted copy in this browser.
+SafeReach is a standalone Angular emergency contact card app. It lets you prepare a print-ready card, generate a QR code containing selected details, and optionally save an encrypted copy in this browser.
+
+## Stack
+
+- Angular 22
+- TypeScript 6
+- Angular CLI and Angular application builder
 
 ## Run locally
 
@@ -8,10 +14,10 @@ Install Node.js 26.13.0 or later, then run:
 
 ```powershell
 npm install
-npm run dev
+npm start
 ```
 
-Open the local URL printed by Vite. Use `npm run build` to create a static production build in `dist/`.
+Open the local URL printed by Angular CLI. Use `npm run build` to create a static production build in `dist/safe-reach/`.
 
 ## Privacy
 

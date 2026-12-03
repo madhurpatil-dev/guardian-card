@@ -1,0 +1,117 @@
+<div class="app-shell">
+  <header class="site-header">
+    <a class="brand" href="#" aria-label="SafeReach home"><span class="brand-mark">S</span>SafeReach</a>
+    <span class="header-label">Emergency contact card</span>
+  </header>
+
+  <main>
+    <section class="intro">
+      <p class="eyebrow">YOUR DETAILS, YOUR CHOICE</p>
+      <h1>A little information can help in an emergency.</h1>
+      <p>Create a card you can print, save as a PDF, or share as a QR code.</p>
+    </section>
+
+    <div class="privacy-note" role="note">
+      <span class="privacy-icon" aria-hidden="true">🔒</span>
+      <p><strong>Private by design.</strong> Your card stays in this browser. QR codes can be read by anyone who scans them, so only include details you’re comfortable sharing.</p>
+    </div>
+
+    @if (error) { <div class="message error" role="alert">{{ error }}</div> }
+    @if (status) { <div class="message success" role="status">{{ status }}</div> }
+
+    <div class="workspace">
+      <form class="form-panel" (ngSubmit)="generateQr()" #emergencyForm="ngForm">
+        <section class="form-section">
+          <div class="section-heading"><span class="step">01</span><div><h2>Card holder</h2><p>Who is this card for?</p></div></div>
+          <label class="field-label" for="fullName">Full name <span aria-hidden="true">*</span></label>
+          <input id="fullName" name="fullName" [(ngModel)]="card.fullName" (ngModelChange)="onCardChange()" required maxlength="100" autocomplete="name" />
+          <div class="photo-row">
+            <div><label class="field-label" for="photo">Photo <span class="optional">(optional)</span></label><p class="field-hint">JPG, PNG, or WebP up to 8 MB</p></div>
+            <div class="photo-actions">
+              <input id="photo" class="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" (change)="onPhotoSelected($event)" />
+              <label class="secondary-button" for="photo">Choose photo</label>
+              @if (photoDataUrl) { <button class="text-button" type="button" (click)="removePhoto()">Remove</button> }
+            </div>
+          </div>
+          @if (photoDataUrl) { <div class="photo-preview-wrap"><img [src]="photoDataUrl" alt="Selected card holder photo" /></div> }
+          <label class="field-label" for="bloodGroup">Blood group <span class="optional">(optional)</span></label>
+          <select id="bloodGroup" name="bloodGroup" [(ngModel)]="card.bloodGroup" (ngModelChange)="onCardChange()">
+            <option value="">Not included</option><option>A+</option><option>A-</option><option>B+</option><option>B-</option>
+            <option>AB+</option><option>AB-</option><option>O+</option><option>O-</option>
+          </select>
+        </section>
+
+        <section class="form-section">
+          <div class="section-heading"><span class="step">02</span><div><h2>Medical details</h2><p>Include only what responders should know.</p></div></div>
+          <label class="field-label" for="allergies">Allergies <span class="optional">(optional)</span></label>
+          <textarea id="allergies" name="allergies" [(ngModel)]="card.allergies" (ngModelChange)="onCardChange()" rows="2" maxlength="280" placeholder="For example: Penicillin"></textarea>
+          <label class="field-label" for="medications">Medications <span class="optional">(optional)</span></label>
+          <textarea id="medications" name="medications" [(ngModel)]="card.medications" (ngModelChange)="onCardChange()" rows="2" maxlength="280" placeholder="For example: Insulin"></textarea>
+          <label class="field-label" for="medicalNotes">Other medical notes <span class="optional">(optional)</span></label>
+          <textarea id="medicalNotes" name="medicalNotes" [(ngModel)]="card.medicalNotes" (ngModelChange)="onCardChange()" rows="2" maxlength="280" placeholder="Anything else that could help"></textarea>
+        </section>
+
+        <section class="form-section">
+          <div class="section-heading"><span class="step">03</span><div><h2>Emergency contact</h2><p>Someone responders can get in touch with.</p></div></div>
+          <label class="field-label" for="emergencyName">Contact name <span class="optional">(optional)</span></label>
+          <input id="emergencyName" name="emergencyName" [(ngModel)]="card.emergencyName" (ngModelChange)="onCardChange()" maxlength="100" autocomplete="name" />
+          <label class="field-label" for="emergencyPhone">Phone number <span class="optional">(optional)</span></label>
+          <input id="emergencyPhone" name="emergencyPhone" [(ngModel)]="card.emergencyPhone" (ngModelChange)="onCardChange()" maxlength="40" inputmode="tel" autocomplete="tel" />
+          <label class="field-label" for="emergencyEmail">Email <span class="optional">(optional)</span></label>
+          <input id="emergencyEmail" name="emergencyEmail" [(ngModel)]="card.emergencyEmail" (ngModelChange)="onCardChange()" maxlength="120" inputmode="email" autocomplete="email" />
+        </section>
+
+        <div class="actions">
+          <button class="primary-button" type="submit" [disabled]="isWorking">{{ isWorking ? 'Working…' : 'Generate QR code' }} <span aria-hidden="true">↗</span></button>
+          <button class="secondary-button" type="button" (click)="printCard()" [disabled]="!isReady">Print / Save as PDF</button>
+          @if (qrDataUrl) { <button class="secondary-button" type="button" (click)="downloadQr()">Download QR PNG</button> }
+          <button class="text-button" type="button" (click)="reset()">Clear form</button>
+        </div>
+
+        <section class="vault-section">
+          <div class="section-heading"><span class="step">04</span><div><h2>Save on this device</h2><p>Optional encrypted storage for this browser only.</p></div></div>
+          <p class="vault-copy">Your card is encrypted with a passphrase before it is saved. Use at least 12 characters and keep the passphrase somewhere safe.</p>
+          <label class="field-label" for="passphrase">Passphrase</label>
+          <input id="passphrase" name="passphrase" type="password" [(ngModel)]="passphrase" minlength="12" autocomplete="new-password" />
+          <div class="vault-actions">
+            <button class="secondary-button" type="button" (click)="saveEncrypted()" [disabled]="isWorking">Save securely</button>
+            @if (hasSavedCard) {
+              <button class="secondary-button" type="button" (click)="unlockSavedCard()" [disabled]="isWorking">Open saved card</button>
+              <button class="text-button danger" type="button" (click)="clearSavedCard()">Remove saved card</button>
+            }
+          </div>
+        </section>
+      </form>
+
+      <aside class="preview-column" aria-label="Emergency card preview">
+        <div class="preview-heading"><div><p class="eyebrow">LIVE PREVIEW</p><h2>Your card</h2></div><span class="preview-status"><span></span>On this device</span></div>
+        <article class="emergency-card" [class.empty]="!isReady">
+          <div class="card-banner"><span aria-hidden="true">✚</span> EMERGENCY INFORMATION</div>
+          @if (isReady) {
+            <div class="card-content">
+              <div class="card-person">
+                <div>@if (card.bloodGroup) { <p class="blood-group">Blood group&nbsp; {{ card.bloodGroup }}</p> }<h3>{{ card.fullName }}</h3></div>
+                @if (photoDataUrl) { <img class="card-photo" [src]="photoDataUrl" [alt]="card.fullName + ' photo'" /> }
+              </div>
+              @if (medicalDetails.length) {
+                <div class="card-details">
+                  @for (detail of medicalDetails; track detail.label) { <div><strong>{{ detail.label }}</strong><p>{{ detail.value }}</p></div> }
+                </div>
+              }
+              @if (contactDetails.length) {
+                <div class="contact-details">
+                  @for (detail of contactDetails; track detail.label) { <div><strong>{{ detail.label }}</strong><p>{{ detail.value }}</p></div> }
+                </div>
+              }
+              @if (qrDataUrl) { <div class="qr-preview"><img [src]="qrDataUrl" alt="QR code containing selected emergency information" /><p>Scan for selected emergency details</p></div> }
+            </div>
+          } @else {
+            <div class="empty-state"><div class="empty-icon" aria-hidden="true">▤</div><h3>Your card will appear here</h3><p>Add the card holder’s name to see a preview.</p></div>
+          }
+        </article>
+        <p class="preview-footnote">The QR code includes your name, blood group, allergies, medications, and emergency contact name and phone only. It does not include your email, notes, or photo.</p>
+      </aside>
+    </div>
+  </main>
+  <footer>SafeReach <span>•</span> Your information stays on your device.</footer>
+</div>
