@@ -10,7 +10,7 @@ Guardian Card is a standalone Angular emergency contact card app. It lets you pr
 
 ## Run locally
 
-Install Node.js 26.13.0 or later, then run:
+Install Node.js 26.14.0 or later, then run:
 
 ```powershell
 npm install
