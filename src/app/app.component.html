@@ -33,31 +33,30 @@
     @if (status) { <div class="message success" role="status">{{ status }}</div> }
 
     <div class="workspace">
-      <div class="toolbar">
-        @if (profiles.length > 0) {
+      <form class="form-panel" (ngSubmit)="generateQr()" #emergencyForm="ngForm">
+        <div class="toolbar">
           <div class="toolbar-left">
-            <span class="toolbar-label">Profiles:</span>
+            @if (profiles.length > 0) {
+              <span class="toolbar-label">Profiles:</span>
+            }
             <button class="secondary-button" (click)="openProfileModal()" [disabled]="isWorking">
               <span aria-hidden="true">+</span> New Profile
             </button>
           </div>
-        }
-        <div class="toolbar-right">
-          @if (currentProfileId) {
-            <button class="secondary-button" (click)="openProfileModal(currentProfileId!)" [disabled]="isWorking">
-              <span aria-hidden="true">✎</span> Rename
-            </button>
-            <button class="secondary-button danger" (click)="deleteProfile(currentProfileId!)" [disabled]="isWorking || profiles.length <= 1">
-              <span aria-hidden="true">🗑</span> Delete
-            </button>
-            <button class="primary-button" (click)="openResponderView(currentProfileId!)" [disabled]="isWorking">
-              <span aria-hidden="true">👁</span> Responder View
-            </button>
-          }
+          <div class="toolbar-right">
+            @if (currentProfileId) {
+              <button class="secondary-button" (click)="openProfileModal(currentProfileId!)" [disabled]="isWorking">
+                <span aria-hidden="true">✎</span> Rename
+              </button>
+              <button class="secondary-button danger" (click)="deleteProfile(currentProfileId!)" [disabled]="isWorking || profiles.length <= 1">
+                <span aria-hidden="true">🗑</span> Delete
+              </button>
+              <button class="primary-button" (click)="openResponderView(currentProfileId!)" [disabled]="isWorking">
+                <span aria-hidden="true">👁</span> Responder View
+              </button>
+            }
+          </div>
         </div>
-      </div>
-
-      <form class="form-panel" (ngSubmit)="generateQr()" #emergencyForm="ngForm">
         <section class="form-section">
           <div class="section-heading"><span class="step">01</span><div><h2>Card holder</h2><p>Who is this card for?</p></div></div>
           <label class="field-label" for="fullName">Full name <span aria-hidden="true">*</span></label>

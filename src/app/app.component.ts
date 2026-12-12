@@ -48,6 +48,7 @@ export class AppComponent implements OnInit {
   responderCard: EmergencyCardData | null = null;
 
   @ViewChild('responderModal') responderModal!: ElementRef<HTMLDialogElement>;
+  @ViewChild('profileModal') profileModal!: ElementRef<HTMLDialogElement>;
 
   constructor(
     private readonly storage: EmergencyCardStorageService,
@@ -227,12 +228,16 @@ export class AppComponent implements OnInit {
       this.newProfileName = '';
     }
     this.showProfileModal = true;
+    const dialog = this.profileModal.nativeElement;
+    if (dialog && !dialog.open) dialog.showModal();
   }
 
   closeProfileModal(): void {
     this.showProfileModal = false;
     this.editingProfileId = null;
     this.newProfileName = '';
+    const dialog = this.profileModal.nativeElement;
+    if (dialog?.open) dialog.close();
   }
 
   async saveProfile(): Promise<void> {
