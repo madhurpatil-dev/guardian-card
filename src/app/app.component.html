@@ -2,6 +2,19 @@
   <header class="site-header">
     <a class="brand" href="#" aria-label="Guardian Card home"><span class="brand-mark">G</span>Guardian Card</a>
     <span class="header-label">Emergency contact card</span>
+
+    @if (profiles.length > 0) {
+      <div class="profile-selector" role="group" aria-label="Select profile">
+        <label for="profileSelect" class="visually-hidden">Profile</label>
+        <select id="profileSelect" [(ngModel)]="currentProfileId" (ngModelChange)="selectProfile($event)">
+          @for (profile of profiles; track profile.id) {
+            <option [value]="profile.id">
+              {{ profile.name }} @if (profile.bloodGroup) { ({{ profile.bloodGroup }}) }
+            </option>
+          }
+        </select>
+      </div>
+    }
   </header>
 
   <main>
@@ -13,13 +26,37 @@
 
     <div class="privacy-note" role="note">
       <span class="privacy-icon" aria-hidden="true">🔒</span>
-      <p><strong>Private by design.</strong> Your card stays in this browser. QR codes can be read by anyone who scans them, so only include details you’re comfortable sharing.</p>
+      <p><strong>Private by design.</strong> Your card stays in this browser. QR codes can be read by anyone who scans them, so only include details you're comfortable sharing.</p>
     </div>
 
     @if (error) { <div class="message error" role="alert">{{ error }}</div> }
     @if (status) { <div class="message success" role="status">{{ status }}</div> }
 
     <div class="workspace">
+      <div class="toolbar">
+        @if (profiles.length > 0) {
+          <div class="toolbar-left">
+            <span class="toolbar-label">Profiles:</span>
+            <button class="secondary-button" (click)="openProfileModal()" [disabled]="isWorking">
+              <span aria-hidden="true">+</span> New Profile
+            </button>
+          </div>
+        }
+        <div class="toolbar-right">
+          @if (currentProfileId) {
+            <button class="secondary-button" (click)="openProfileModal(currentProfileId!)" [disabled]="isWorking">
+              <span aria-hidden="true">✎</span> Rename
+            </button>
+            <button class="secondary-button danger" (click)="deleteProfile(currentProfileId!)" [disabled]="isWorking || profiles.length <= 1">
+              <span aria-hidden="true">🗑</span> Delete
+            </button>
+            <button class="primary-button" (click)="openResponderView(currentProfileId!)" [disabled]="isWorking">
+              <span aria-hidden="true">👁</span> Responder View
+            </button>
+          }
+        </div>
+      </div>
+
       <form class="form-panel" (ngSubmit)="generateQr()" #emergencyForm="ngForm">
         <section class="form-section">
           <div class="section-heading"><span class="step">01</span><div><h2>Card holder</h2><p>Who is this card for?</p></div></div>
@@ -62,7 +99,7 @@
         </section>
 
         <div class="actions">
-          <button class="primary-button" type="submit" [disabled]="isWorking">{{ isWorking ? 'Working…' : 'Generate QR code' }} <span aria-hidden="true">↗</span></button>
+          <button class="primary-button" type="submit" [disabled]="isWorking">{{ isWorking ? 'Working...' : 'Generate QR code' }} <span aria-hidden="true">↗</span></button>
           <button class="secondary-button" type="button" (click)="printCard()" [disabled]="!isReady">Print / Save as PDF</button>
           @if (qrDataUrl) { <button class="secondary-button" type="button" (click)="downloadQr()">Download QR PNG</button> }
           <button class="text-button" type="button" (click)="reset()">Clear form</button>
@@ -75,7 +112,7 @@
           <input id="passphrase" name="passphrase" type="password" [(ngModel)]="passphrase" minlength="12" autocomplete="new-password" />
           <div class="vault-actions">
             <button class="secondary-button" type="button" (click)="saveEncrypted()" [disabled]="isWorking">Save securely</button>
-            @if (hasSavedCard) {
+            @if (hasSavedCard && currentProfileId) {
               <button class="secondary-button" type="button" (click)="unlockSavedCard()" [disabled]="isWorking">Open saved card</button>
               <button class="text-button danger" type="button" (click)="clearSavedCard()">Remove saved card</button>
             }
@@ -106,7 +143,7 @@
               @if (qrDataUrl) { <div class="qr-preview"><img [src]="qrDataUrl" alt="QR code containing selected emergency information" /><p>Scan for selected emergency details</p></div> }
             </div>
           } @else {
-            <div class="empty-state"><div class="empty-icon" aria-hidden="true">▤</div><h3>Your card will appear here</h3><p>Add the card holder’s name to see a preview.</p></div>
+            <div class="empty-state"><div class="empty-icon" aria-hidden="true">▤</div><h3>Your card will appear here</h3><p>Add the card holder's name to see a preview.</p></div>
           }
         </article>
         <p class="preview-footnote">The QR code includes your name, blood group, allergies, medications, and emergency contact name and phone only. It does not include your email, notes, or photo.</p>
@@ -114,19 +151,97 @@
     </div>
   </main>
 </div>
-  <footer class="site-footer">
-    <div class="footer-inner">
-      <a
-        class="footer-brand"
-        href="https://www.linkedin.com/in/madhurpatilofficial/"
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label="Madhur Patil on LinkedIn"
-      >
-        <span class="brand-initials" aria-hidden="true">MP</span>
-        <span>Madhur Patil</span>
-      </a>
-      <span class="footer-message">Designed &amp; built with care.</span>
-      <span class="footer-copyright">© 2027 Madhur Patil</span>
+
+<!-- Profile Modal -->
+<dialog class="modal" #profileModal>
+  <form (ngSubmit)="saveProfile()">
+    <h2>{{ editingProfileId ? 'Rename Profile' : 'New Profile' }}</h2>
+    <label class="field-label" for="profileName">Profile Name <span aria-hidden="true">*</span></label>
+    <input id="profileName" name="profileName" [(ngModel)]="newProfileName" required maxlength="50" autocomplete="off" />
+    <div class="modal-actions">
+      <button class="secondary-button" type="button" (click)="closeProfileModal()">Cancel</button>
+      <button class="primary-button" type="submit" [disabled]="isWorking || !newProfileName.trim()">{{ isWorking ? 'Saving...' : (editingProfileId ? 'Rename' : 'Create') }}</button>
     </div>
-  </footer>
+  </form>
+</dialog>
+
+<!-- Responder View Modal -->
+<dialog class="modal responder-modal" #responderModal>
+  <div class="responder-header">
+    <h2>Responder View</h2>
+    <button class="icon-button" (click)="closeResponderView()" aria-label="Close responder view">✕</button>
+  </div>
+
+  @if (!responderCard) {
+    <div class="responder-locked">
+      <p class="responder-locked-message">This profile is encrypted. Enter the passphrase to view emergency details.</p>
+      <label class="field-label" for="responderPassphrase">Passphrase</label>
+      <input id="responderPassphrase" type="password" [(ngModel)]="responderPassphrase" autocomplete="off" />
+      <div class="responder-actions">
+        <button class="primary-button" (click)="unlockResponderCard()" [disabled]="isWorking || !responderPassphrase">
+          <span aria-hidden="true">🔓</span> Unlock
+        </button>
+      </div>
+    </div>
+  } @else {
+    <article class="responder-card" role="region" aria-label="Emergency information for responders">
+      <div class="responder-banner"><span aria-hidden="true">✚</span> EMERGENCY INFORMATION</div>
+      <div class="responder-content">
+        <div class="responder-person">
+          <div>
+            @if (responderCard.bloodGroup) {
+              <p class="responder-blood-group">Blood group&nbsp; {{ responderCard.bloodGroup }}</p>
+            }
+            <h3>{{ responderCard.fullName }}</h3>
+          </div>
+        </div>
+
+        @if (responderMedicalDetails.length) {
+          <div class="responder-section">
+            <h4>Medical Details</h4>
+            @for (detail of responderMedicalDetails; track detail.label) {
+              <div class="responder-detail">
+                <strong>{{ detail.label }}</strong>
+                <p>{{ detail.value }}</p>
+              </div>
+            }
+          </div>
+        }
+
+        @if (responderContactDetails.length) {
+          <div class="responder-section">
+            <h4>Emergency Contact</h4>
+            @for (detail of responderContactDetails; track detail.label) {
+              <div class="responder-detail">
+                <strong>{{ detail.label }}</strong>
+                <p>{{ detail.value }}</p>
+              </div>
+            }
+          </div>
+        }
+      </div>
+
+      <div class="responder-actions-bottom">
+        <button class="secondary-button" (click)="printResponderCard()">Print / Save as PDF</button>
+        <button class="text-button" (click)="closeResponderView()">Done</button>
+      </div>
+    </article>
+  }
+</dialog>
+
+<footer class="site-footer">
+  <div class="footer-inner">
+    <a
+      class="footer-brand"
+      href="https://www.linkedin.com/in/madhurpatilofficial/"
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label="Madhur Patil on LinkedIn"
+    >
+      <span class="brand-initials" aria-hidden="true">MP</span>
+      <span>Madhur Patil</span>
+    </a>
+    <span class="footer-message">Designed &amp; built with care.</span>
+    <span class="footer-copyright">© 2027 Madhur Patil</span>
+  </div>
+</footer>

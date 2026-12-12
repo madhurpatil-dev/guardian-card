@@ -1,7 +1,7 @@
-import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, ViewChild, ElementRef } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import QRCode from 'qrcode';
-import { EmergencyCardData, EmergencyCardStorageService } from './emergency-card-storage.service';
+import { EmergencyCardData, EmergencyCardStorageService, ProfileMetadata } from './emergency-card-storage.service';
 
 interface CardDetail {
   label: string;
@@ -20,6 +20,8 @@ const EMPTY_CARD: EmergencyCardData = {
   photoDataUrl: '',
 };
 
+type ViewMode = 'editor' | 'responder';
+
 @Component({
   selector: 'app-root',
   standalone: true,
@@ -35,6 +37,17 @@ export class AppComponent implements OnInit {
   error = '';
   isWorking = false;
   hasSavedCard = false;
+  profiles: ProfileMetadata[] = [];
+  currentProfileId: string | null = null;
+  viewMode: ViewMode = 'editor';
+  responderProfileId: string | null = null;
+  showProfileModal = false;
+  editingProfileId: string | null = null;
+  newProfileName = '';
+  responderPassphrase = '';
+  responderCard: EmergencyCardData | null = null;
+
+  @ViewChild('responderModal') responderModal!: ElementRef<HTMLDialogElement>;
 
   constructor(
     private readonly storage: EmergencyCardStorageService,
@@ -44,6 +57,11 @@ export class AppComponent implements OnInit {
   ngOnInit(): void {
     try {
       this.hasSavedCard = this.storage.hasSavedCard();
+      this.profiles = this.storage.getProfiles();
+      this.currentProfileId = this.storage.getCurrentProfileId();
+      if (this.currentProfileId) {
+        this.loadCurrentProfile();
+      }
     } catch {
       this.error = 'Local storage is unavailable. You can still create and download a card.';
     }
@@ -66,6 +84,24 @@ export class AppComponent implements OnInit {
       { label: 'Emergency contact', value: this.card.emergencyName },
       { label: 'Phone', value: this.card.emergencyPhone },
       { label: 'Email', value: this.card.emergencyEmail },
+    ].filter((detail) => Boolean(detail.value.trim()));
+  }
+
+  get responderMedicalDetails(): CardDetail[] {
+    if (!this.responderCard) return [];
+    return [
+      { label: 'Allergies', value: this.responderCard.allergies },
+      { label: 'Medications', value: this.responderCard.medications },
+      { label: 'Medical notes', value: this.responderCard.medicalNotes },
+    ].filter((detail) => Boolean(detail.value.trim()));
+  }
+
+  get responderContactDetails(): CardDetail[] {
+    if (!this.responderCard) return [];
+    return [
+      { label: 'Emergency contact', value: this.responderCard.emergencyName },
+      { label: 'Phone', value: this.responderCard.emergencyPhone },
+      { label: 'Email', value: this.responderCard.emergencyEmail },
     ].filter((detail) => Boolean(detail.value.trim()));
   }
 
@@ -111,7 +147,15 @@ export class AppComponent implements OnInit {
     if (!this.validate() || !this.validatePassphrase()) return;
     this.isWorking = true;
     try {
-      await this.storage.save({ ...this.card, photoDataUrl: this.photoDataUrl }, this.passphrase);
+      const profileId = this.editingProfileId || this.currentProfileId;
+      const savedProfileId = await this.storage.save(
+        { ...this.card, photoDataUrl: this.photoDataUrl },
+        this.passphrase,
+        profileId || undefined
+      );
+      this.profiles = this.storage.getProfiles();
+      this.currentProfileId = savedProfileId;
+      this.editingProfileId = null;
       this.hasSavedCard = true;
       this.status = 'Your card is encrypted and saved only in this browser.';
       this.passphrase = '';
@@ -129,9 +173,13 @@ export class AppComponent implements OnInit {
       this.error = 'Enter the passphrase used to save your card.';
       return;
     }
+    if (!this.currentProfileId) {
+      this.error = 'No profile selected to unlock.';
+      return;
+    }
     this.isWorking = true;
     try {
-      const card = await this.storage.load(this.passphrase);
+      const card = await this.storage.load(this.passphrase, this.currentProfileId);
       if (!card) {
         this.error = 'No encrypted card is saved on this device.';
       } else {
@@ -149,13 +197,177 @@ export class AppComponent implements OnInit {
     }
   }
 
+  async loadCurrentProfile(): Promise<void> {
+    if (!this.currentProfileId) return;
+    this.status = `Selected profile: ${this.getCurrentProfileName()}. Enter passphrase to unlock.`;
+  }
+
+  getCurrentProfileName(): string {
+    const profile = this.profiles.find(p => p.id === this.currentProfileId);
+    return profile?.name || 'Unknown';
+  }
+
+  async selectProfile(profileId: string): Promise<void> {
+    this.currentProfileId = profileId;
+    this.storage.setCurrentProfileId(profileId);
+    this.card = { ...EMPTY_CARD };
+    this.photoDataUrl = '';
+    this.qrDataUrl = '';
+    this.passphrase = '';
+    this.clearMessages();
+    await this.loadCurrentProfile();
+  }
+
+  openProfileModal(profileId: string | null = null): void {
+    this.editingProfileId = profileId;
+    if (profileId) {
+      const profile = this.profiles.find(p => p.id === profileId);
+      this.newProfileName = profile?.name || '';
+    } else {
+      this.newProfileName = '';
+    }
+    this.showProfileModal = true;
+  }
+
+  closeProfileModal(): void {
+    this.showProfileModal = false;
+    this.editingProfileId = null;
+    this.newProfileName = '';
+  }
+
+  async saveProfile(): Promise<void> {
+    if (!this.newProfileName.trim()) {
+      this.error = 'Enter a profile name.';
+      return;
+    }
+    this.isWorking = true;
+    try {
+      if (this.editingProfileId) {
+        // Rename existing profile
+        const index = await this.storage.getIndex();
+        const profile = index.profiles.find(p => p.id === this.editingProfileId);
+        if (profile) {
+          profile.name = this.newProfileName.trim();
+          await this.storage.saveIndex(index);
+          this.profiles = this.storage.getProfiles();
+          this.status = 'Profile renamed.';
+        }
+      } else {
+        // Create new profile
+        const index = await this.storage.getIndex();
+        const id = crypto.randomUUID();
+        index.profiles.push({
+          id,
+          name: this.newProfileName.trim(),
+          bloodGroup: '',
+          hasPhoto: false,
+          updatedAt: Date.now(),
+        });
+        index.currentProfileId = id;
+        await this.storage.saveIndex(index);
+        this.profiles = this.storage.getProfiles();
+        this.currentProfileId = id;
+        this.card = { ...EMPTY_CARD, fullName: this.newProfileName.trim() };
+        this.photoDataUrl = '';
+        this.qrDataUrl = '';
+        this.status = 'New profile created. Add details and save to encrypt.';
+      }
+      this.closeProfileModal();
+    } catch (error) {
+      this.error = error instanceof Error ? error.message : 'Could not save profile.';
+    } finally {
+      this.isWorking = false;
+      this.cdr.markForCheck();
+    }
+  }
+
+  async deleteProfile(profileId: string): Promise<void> {
+    if (!confirm('Delete this profile? This cannot be undone.')) return;
+    this.clearMessages();
+    this.isWorking = true;
+    try {
+      await this.storage.remove(profileId);
+      this.profiles = this.storage.getProfiles();
+      this.currentProfileId = this.storage.getCurrentProfileId();
+      if (this.currentProfileId) {
+        await this.loadCurrentProfile();
+      } else {
+        this.card = { ...EMPTY_CARD };
+        this.photoDataUrl = '';
+        this.qrDataUrl = '';
+      }
+      this.hasSavedCard = this.profiles.length > 0;
+      this.status = 'Profile deleted.';
+    } catch {
+      this.error = 'Could not delete the profile.';
+    } finally {
+      this.isWorking = false;
+      this.cdr.markForCheck();
+    }
+  }
+
+  async openResponderView(profileId: string): Promise<void> {
+    this.responderProfileId = profileId;
+    this.responderPassphrase = '';
+    this.responderCard = null;
+    this.viewMode = 'responder';
+    const dialog = this.responderModal.nativeElement;
+    if (dialog) dialog.showModal();
+  }
+
+  closeResponderView(): void {
+    const dialog = this.responderModal.nativeElement;
+    if (dialog) dialog.close();
+    this.viewMode = 'editor';
+    this.responderProfileId = null;
+    this.responderCard = null;
+    this.responderPassphrase = '';
+  }
+
+  async unlockResponderCard(): Promise<void> {
+    this.clearMessages();
+    if (!this.responderPassphrase) {
+      this.error = 'Enter the passphrase used to save this profile.';
+      return;
+    }
+    if (!this.responderProfileId) return;
+    this.isWorking = true;
+    try {
+      const card = await this.storage.load(this.responderPassphrase, this.responderProfileId);
+      if (!card) {
+        this.error = 'Could not unlock. Check the passphrase.';
+      } else {
+        this.responderCard = card;
+        this.responderPassphrase = '';
+        this.status = 'Profile unlocked for responder view.';
+      }
+    } catch (error) {
+      this.error = error instanceof Error ? error.message : 'Could not unlock the profile.';
+    } finally {
+      this.isWorking = false;
+      this.cdr.markForCheck();
+    }
+  }
+
+  printResponderCard(): void {
+    if (!this.responderCard) return;
+    this.clearMessages();
+    window.print();
+  }
+
   clearSavedCard(): void {
     try {
-      this.storage.remove();
+      this.storage.removeAll();
+      this.profiles = [];
+      this.currentProfileId = null;
       this.hasSavedCard = false;
-      this.status = 'The encrypted card was removed from this browser.';
+      this.card = { ...EMPTY_CARD };
+      this.photoDataUrl = '';
+      this.qrDataUrl = '';
+      this.passphrase = '';
+      this.status = 'All saved cards were removed from this browser.';
     } catch {
-      this.error = 'Could not remove the saved card.';
+      this.error = 'Could not remove the saved cards.';
     }
   }
 
@@ -213,7 +425,7 @@ export class AppComponent implements OnInit {
 
   private validate(): boolean {
     if (!this.card.fullName.trim()) {
-      this.error = 'Enter the card holder’s name to create an emergency card.';
+      this.error = 'Enter the card holder&rsquo;s name to create an emergency card.';
       return false;
     }
     if (this.card.emergencyEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(this.card.emergencyEmail)) {

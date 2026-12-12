@@ -12,6 +12,14 @@ export interface EmergencyCardData {
   photoDataUrl: string;
 }
 
+export interface ProfileMetadata {
+  id: string;
+  name: string;
+  bloodGroup: string;
+  hasPhoto: boolean;
+  updatedAt: number;
+}
+
 interface EncryptedCard {
   version: 1;
   salt: string;
@@ -19,12 +27,19 @@ interface EncryptedCard {
   ciphertext: string;
 }
 
-const STORAGE_KEY = 'guardian-card-emergency-card-v1';
+interface ProfilesIndex {
+  version: 1;
+  profiles: ProfileMetadata[];
+  currentProfileId: string | null;
+}
+
+const PROFILES_INDEX_KEY = 'guardian-card-profiles-index-v1';
+const PROFILE_PREFIX = 'guardian-card-profile-';
 const LEGACY_STORAGE_KEY = 'safereach-emergency-card-v1';
 
 @Injectable({ providedIn: 'root' })
 export class EmergencyCardStorageService {
-  async save(card: EmergencyCardData, passphrase: string): Promise<void> {
+  async save(card: EmergencyCardData, passphrase: string, profileId?: string): Promise<string> {
     const cryptoApi = this.cryptoApi();
     const salt = cryptoApi.getRandomValues(new Uint8Array(16));
     const iv = cryptoApi.getRandomValues(new Uint8Array(12));
@@ -38,14 +53,41 @@ export class EmergencyCardStorageService {
       ciphertext: this.toBase64(new Uint8Array(ciphertext)),
     };
     const storage = this.storage();
-    storage.setItem(STORAGE_KEY, JSON.stringify(payload));
-    storage.removeItem(LEGACY_STORAGE_KEY);
+
+    // Generate profile ID if not provided
+    const id = profileId || crypto.randomUUID();
+    const profileKey = `${PROFILE_PREFIX}${id}`;
+
+    storage.setItem(profileKey, JSON.stringify(payload));
+
+    // Update index
+    const index = await this.getIndex();
+    const now = Date.now();
+    const existingProfile = index.profiles.find(p => p.id === id);
+
+    const metadata: ProfileMetadata = {
+      id,
+      name: card.fullName,
+      bloodGroup: card.bloodGroup,
+      hasPhoto: Boolean(card.photoDataUrl),
+      updatedAt: now,
+    };
+
+    if (existingProfile) {
+      index.profiles = index.profiles.map(p => p.id === id ? metadata : p);
+    } else {
+      index.profiles = [...index.profiles, metadata];
+    }
+    index.currentProfileId = id;
+    await this.saveIndex(index);
+
+    return id;
   }
 
-  async load(passphrase: string): Promise<EmergencyCardData | null> {
+  async load(passphrase: string, profileId: string): Promise<EmergencyCardData | null> {
     const storage = this.storage();
-    const savedKey = storage.getItem(STORAGE_KEY) ? STORAGE_KEY : LEGACY_STORAGE_KEY;
-    const serialized = storage.getItem(savedKey);
+    const profileKey = `${PROFILE_PREFIX}${profileId}`;
+    const serialized = storage.getItem(profileKey);
     if (!serialized) return null;
 
     try {
@@ -61,24 +103,99 @@ export class EmergencyCardStorageService {
         this.asBuffer(this.fromBase64(payload.ciphertext)),
       );
       const card = this.sanitize(JSON.parse(new TextDecoder().decode(decrypted)));
-      if (savedKey === LEGACY_STORAGE_KEY) {
-        storage.setItem(STORAGE_KEY, serialized);
-        storage.removeItem(LEGACY_STORAGE_KEY);
-      }
+
+      // Update current profile in index
+      const index = await this.getIndex();
+      index.currentProfileId = profileId;
+      await this.saveIndex(index);
+
       return card;
     } catch {
       throw new Error('Could not unlock the saved card. Check the passphrase and try again.');
     }
   }
 
-  hasSavedCard(): boolean {
+  async getIndex(): Promise<ProfilesIndex> {
     const storage = this.storage();
-    return Boolean(storage.getItem(STORAGE_KEY) || storage.getItem(LEGACY_STORAGE_KEY));
+    const serialized = storage.getItem(PROFILES_INDEX_KEY);
+    if (!serialized) {
+      return { version: 1, profiles: [], currentProfileId: null };
+    }
+    try {
+      return JSON.parse(serialized) as ProfilesIndex;
+    } catch {
+      return { version: 1, profiles: [], currentProfileId: null };
+    }
   }
 
-  remove(): void {
+  async saveIndex(index: ProfilesIndex): Promise<void> {
     const storage = this.storage();
-    storage.removeItem(STORAGE_KEY);
+    storage.setItem(PROFILES_INDEX_KEY, JSON.stringify(index));
+  }
+
+  getProfiles(): ProfileMetadata[] {
+    const storage = this.storage();
+    const serialized = storage.getItem(PROFILES_INDEX_KEY);
+    if (!serialized) return [];
+    try {
+      const index = JSON.parse(serialized) as ProfilesIndex;
+      return index.profiles;
+    } catch {
+      return [];
+    }
+  }
+
+  getCurrentProfileId(): string | null {
+    const storage = this.storage();
+    const serialized = storage.getItem(PROFILES_INDEX_KEY);
+    if (!serialized) return null;
+    try {
+      const index = JSON.parse(serialized) as ProfilesIndex;
+      return index.currentProfileId;
+    } catch {
+      return null;
+    }
+  }
+
+  setCurrentProfileId(profileId: string): void {
+    const storage = this.storage();
+    const serialized = storage.getItem(PROFILES_INDEX_KEY);
+    if (serialized) {
+      try {
+        const index = JSON.parse(serialized) as ProfilesIndex;
+        index.currentProfileId = profileId;
+        storage.setItem(PROFILES_INDEX_KEY, JSON.stringify(index));
+      } catch {
+        // Ignore parse errors
+      }
+    }
+  }
+
+  hasSavedCard(): boolean {
+    const storage = this.storage();
+    return Boolean(storage.getItem(PROFILES_INDEX_KEY) || storage.getItem(LEGACY_STORAGE_KEY));
+  }
+
+  async remove(profileId: string): Promise<void> {
+    const storage = this.storage();
+    const profileKey = `${PROFILE_PREFIX}${profileId}`;
+    storage.removeItem(profileKey);
+
+    const index = await this.getIndex();
+    index.profiles = index.profiles.filter(p => p.id !== profileId);
+    if (index.currentProfileId === profileId) {
+      index.currentProfileId = index.profiles[0]?.id || null;
+    }
+    await this.saveIndex(index);
+  }
+
+  async removeAll(): Promise<void> {
+    const storage = this.storage();
+    const index = await this.getIndex();
+    for (const profile of index.profiles) {
+      storage.removeItem(`${PROFILE_PREFIX}${profile.id}`);
+    }
+    storage.removeItem(PROFILES_INDEX_KEY);
     storage.removeItem(LEGACY_STORAGE_KEY);
   }
 
